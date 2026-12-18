@@ -5,7 +5,12 @@
 
 Table: fba_inventory_daily(snapshot_date, sku, asin, product_name, fulfillable,
 inbound_working, inbound_shipped, inbound_receiving, reserved, researching,
-unfulfillable, total). One row per SKU per Chicago day; re-runs replace that day.
+unfulfillable, total). One row per stock pool per Chicago day; re-runs replace that day.
+
+Several seller SKUs can share one FNSKU (e.g. manufacturer-barcode listings where
+fnSku == ASIN). Amazon reports the *same* shared pool on every such SKU, so writing
+one row per SKU multiplied stock (B0CDWMJ2KX: 8 SKUs x 148 = 1,184). We keep one
+row per (asin, fnSku) pool, under a stable representative SKU.
 """
 import json
 import sys
@@ -52,29 +57,36 @@ def main():
     env = load_env(SELLER_ENV)
     token = refresh_lwa_token(env, "SP_API")
     day = datetime.now(ZoneInfo("America/Chicago")).date().isoformat()
-    rows, next_token = [], None
+    summaries, next_token = [], None
     while True:
         data = fetch(token, next_token)
-        for s in data["payload"]["inventorySummaries"]:
-            d = s.get("inventoryDetails") or {}
-            rows.append([day, s["sellerSku"], s["asin"], s.get("productName"),
-                         d.get("fulfillableQuantity", 0), d.get("inboundWorkingQuantity", 0),
-                         d.get("inboundShippedQuantity", 0), d.get("inboundReceivingQuantity", 0),
-                         (d.get("reservedQuantity") or {}).get("totalReservedQuantity", 0),
-                         (d.get("researchingQuantity") or {}).get("totalResearchingQuantity", 0),
-                         (d.get("unfulfillableQuantity") or {}).get("totalUnfulfillableQuantity", 0),
-                         s.get("totalQuantity", 0)])
+        summaries.extend(data["payload"]["inventorySummaries"])
         next_token = (data.get("pagination") or {}).get("nextToken")
         if not next_token:
             break
         time.sleep(0.6)
+    pools = {}
+    for s in summaries:
+        pools.setdefault((s["asin"], s.get("fnSku") or s["sellerSku"]), []).append(s)
+    rows = []
+    for group in pools.values():
+        # one representative per shared pool: prefer real SKUs over "missing" placeholders
+        s = min(group, key=lambda x: ("missing" in x["sellerSku"].lower(), x["sellerSku"]))
+        d = s.get("inventoryDetails") or {}
+        rows.append([day, s["sellerSku"], s["asin"], s.get("productName"),
+                     d.get("fulfillableQuantity", 0), d.get("inboundWorkingQuantity", 0),
+                     d.get("inboundShippedQuantity", 0), d.get("inboundReceivingQuantity", 0),
+                     (d.get("reservedQuantity") or {}).get("totalReservedQuantity", 0),
+                     (d.get("researchingQuantity") or {}).get("totalResearchingQuantity", 0),
+                     (d.get("unfulfillableQuantity") or {}).get("totalUnfulfillableQuantity", 0),
+                     s.get("totalQuantity", 0)])
     if not rows:
         sys.exit("no FBA inventory summaries returned; refusing to write an empty snapshot")
     sql = "\n".join(["begin;", DDL, f"delete from fba_inventory_daily where snapshot_date='{day}';",
                      batch_upsert_sql("fba_inventory_daily", COLUMNS, rows, ["snapshot_date", "sku"], COLUMNS[2:]),
                      "commit;"])
     prod_psql(sql)
-    print(f"[fba-inventory] {day}: {len(rows)} SKUs, {sum(r[4] for r in rows)} fulfillable units")
+    print(f"[fba-inventory] {day}: {len(rows)} stock pools ({len(summaries)} SKUs), {sum(r[4] for r in rows)} fulfillable units")
 
 
 if __name__ == "__main__":
