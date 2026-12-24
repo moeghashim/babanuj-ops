@@ -10,7 +10,9 @@ FULFILLMENT RULE (Moe, 2026-07-25): FBM orders are already recorded in Shopify's
 FBM. Ad metrics below are ad-attributed performance, not a second copy of the
 order, so they are exempt. Any sales-report added here must filter to FBA.
 
-  amazon-archive.py [--days 90]     # default 90 (Amazon's practical max)
+  amazon-archive.py                 # 14 days before the newest archived day
+  amazon-archive.py --days N        # an explicit trailing window
+  amazon-archive.py --full          # 90 days (Amazon's practical max)
 
 Tables (created on demand, in prod bcc):
   amazon_sales_daily(asin, date, units, sales, sessions, ...)  -- business sales
@@ -38,6 +40,9 @@ cid=env.get("AMAZON_ADS_API_CLIENT_ID") or env["AMAZON_ADS_CLIENT_ID"]
 H={}
 END=date.today()-timedelta(days=1)
 FULL_DAYS=90
+# Amazon keeps correcting recent ad sales, so each run re-reads the days before
+# the newest archived one. Same 14-day window as amazon-keyword-archive.py.
+RESTATE_DAYS=13
 
 def refresh_headers():
     global H
@@ -67,7 +72,7 @@ def window_start(table):
     if args.full:
         return END-timedelta(days=FULL_DAYS-1)
     latest=max_date(table)
-    return (latest-timedelta(days=3)) if latest else END-timedelta(days=FULL_DAYS-1)
+    return (latest-timedelta(days=RESTATE_DAYS)) if latest else END-timedelta(days=FULL_DAYS-1)
 
 def report(report_type, group_by, columns, start):
     """Amazon caps DAILY reports at 31 days per request — chunk and concatenate."""
