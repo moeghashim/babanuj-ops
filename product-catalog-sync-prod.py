@@ -195,7 +195,7 @@ def main():
 
     print("[prod] writing to bcc via ssh…",file=sys.stderr)
     p=subprocess.run(["ssh","-i",KEY,"-o","BatchMode=yes","-o","ConnectTimeout=20",VPS,
-                      "docker exec -i bcc-prod-postgres psql -U bcc -d bcc"],
+                      "docker exec -i bcc-prod-postgres psql -U bcc -d bcc -v ON_ERROR_STOP=1"],
                      input=sqltext,capture_output=True,text=True,timeout=120)
     print(p.stdout[-500:]);
     if p.returncode!=0: print("STDERR:",p.stderr[-500:]); sys.exit(1)

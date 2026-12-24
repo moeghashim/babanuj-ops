@@ -44,6 +44,6 @@ for kind,_id,label,f,ov,nv in changes:
                  f"values('{today}','{prev_day}','{kind}',{lit(_id)},{lit(label)},{lit(f)},{lit(ov)},{lit(nv)});")
 lines.append("commit;")
 p=subprocess.run(["ssh","-i",os.path.expanduser(os.environ.get("BCC_SSH_KEY", "~/.ssh/babanuj_deploy")),"-o","BatchMode=yes",os.environ["BCC_VPS"],
-                  "docker exec -i bcc-prod-postgres psql -U bcc -d bcc"],input="\n".join(lines),capture_output=True,text=True,timeout=180)
+                  "docker exec -i bcc-prod-postgres psql -U bcc -d bcc -v ON_ERROR_STOP=1"],input="\n".join(lines),capture_output=True,text=True,timeout=180)
 if p.returncode!=0: print(p.stderr[-300:]); sys.exit(1)
 print(f"snapshot {today} vs {prev_day}: {len(changes)} changes logged")

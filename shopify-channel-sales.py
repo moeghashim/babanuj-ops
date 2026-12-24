@@ -92,7 +92,7 @@ def main():
                      "sales=excluded.sales,product_title=excluded.product_title,updated_at=now();")
     lines.append("commit;")
     p=subprocess.run(["ssh","-i",KEY,"-o","BatchMode=yes",VPS,
-                      "docker exec -i bcc-prod-postgres psql -U bcc -d bcc"],
+                      "docker exec -i bcc-prod-postgres psql -U bcc -d bcc -v ON_ERROR_STOP=1"],
                      input="\n".join(lines),capture_output=True,text=True,timeout=900)
     if p.returncode!=0: print(p.stderr[-400:], file=sys.stderr); sys.exit(1)
     chans=sorted({c for _,c,_ in agg})

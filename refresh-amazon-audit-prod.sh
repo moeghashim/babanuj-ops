@@ -35,7 +35,7 @@ ts() { date "+%Y-%m-%d %H:%M:%S"; }
     cat "$ART"
     printf "\$payload\$::jsonb);\n"
   } | ssh -i "$KEY" -o BatchMode=yes -o ConnectTimeout=20 "$VPS" \
-        "docker exec -i bcc-prod-postgres psql -U bcc -d bcc" >/dev/null
+        "docker exec -i bcc-prod-postgres psql -U bcc -d bcc -v ON_ERROR_STOP=1" >/dev/null
 
   echo "[$(ts)] pushed snapshot to prod bcc — done"
 } >> "$LOG" 2>&1

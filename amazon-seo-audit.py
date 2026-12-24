@@ -473,14 +473,14 @@ def main():
                "captured_at timestamptz not null default now(), payload jsonb not null);",
                "create index if not exists dashboard_seo_latest_idx on dashboard_seo_snapshots (channel, captured_at desc);"]
         p = subprocess.run(["ssh", "-i", KEY, "-o", "BatchMode=yes", VPS,
-                            "docker exec -i bcc-prod-postgres psql -U bcc -d bcc"],
+                            "docker exec -i bcc-prod-postgres psql -U bcc -d bcc -v ON_ERROR_STOP=1"],
                            input="\n".join(sql), capture_output=True, text=True, timeout=120)
         if p.returncode != 0:
             print("STDERR:", p.stderr[-400:], file=sys.stderr); sys.exit(1)
         ins = ("insert into dashboard_seo_snapshots (channel, payload) values ('amazon', $payload$"
                + json.dumps(payload) + "$payload$::jsonb);")
         p = subprocess.run(["ssh", "-i", KEY, "-o", "BatchMode=yes", VPS,
-                            "docker exec -i bcc-prod-postgres psql -U bcc -d bcc"],
+                            "docker exec -i bcc-prod-postgres psql -U bcc -d bcc -v ON_ERROR_STOP=1"],
                            input=ins, capture_output=True, text=True, timeout=180)
         if p.returncode != 0:
             print("STDERR:", p.stderr[-400:], file=sys.stderr); sys.exit(1)
