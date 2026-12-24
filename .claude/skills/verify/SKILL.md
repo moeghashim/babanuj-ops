@@ -19,11 +19,12 @@ If you changed a script, also compile it with the Python that launchd uses:
 ## 2. Data freshness (needs the Mac)
 
 ```sh
-bin/run-sync.sh check-freshness.py; echo "exit $?"; tail -16 logs/check-freshness.py.log
+bin/run-sync.sh check-freshness.py; echo "exit $?"; tail -23 logs/check-freshness.py.log
 ```
 
 - `exit 0`: every table and channel is as new as its schedule promises.
 - `exit 1`: something is late. The line names the script to run.
+  A `data` line can also be late because that channel had no ads on those days. Check before you report a fault.
 - `exit 2`: the check could not run. Report "not verified", never "fresh".
 
 This check is read-only. In a cloud session there is no database access: run step 1

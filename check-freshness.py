@@ -3,8 +3,8 @@
 
   bin/run-sync.sh check-freshness.py      # output goes to logs/check-freshness.py.log
 
-Read-only. Compares the newest day in each table with the day its last scheduled
-run should have delivered, and checks the last result of each marketing channel.
+Read-only. Compares the newest day in each table and marketing channel with the day
+its last scheduled run should have delivered, and checks each channel's last result.
 Exit codes: 0 = all fresh, 1 = something is late, 2 = the check could not run.
 
 When you change a schedule in launchd/, change TABLES here too.
@@ -33,7 +33,24 @@ TABLES = [
     ("shopify_channel_sales_daily", "date", DAILY, 7, 1, "shopify-channel-sales.py"),
 ]
 
-# run-marketing-sync.sh exits 0 when one channel fails; sync_runs has the truth.
+# name, table, filter, days behind the 06:00 run-marketing-sync.sh run.
+# A successful run is not enough: when an Amazon ads report is late, the sync loads
+# the last saved report again and still records ok. Days without ads can have no row,
+# so a channel that is switched off shows as late.
+CHANNEL_DATA = [
+    # An Amazon report can arrive one run after it was requested, and the next request
+    # waits one more run, so three days behind is normal.
+    ("amazon_sp data", "channel_metrics_daily", "channel_key = 'amazon_sp'", 3),
+    ("amazon_sb data", "channel_metrics_daily", "channel_key = 'amazon_sb'", 3),
+    ("amazon_sd data", "channel_metrics_daily", "channel_key = 'amazon_sd'", 3),
+    ("meta data", "channel_metrics_daily", "channel_key = 'meta'", 1),
+    ("google_ads data", "channel_metrics_daily", "channel_key = 'google_ads'", 1),
+    ("gsc data", "seo_metrics_daily", "true", 4),  # Google publishes 2-3 days late
+    ("amazon_seller data", "marketplace_metrics_daily", "platform = 'amazon'", 1),
+]
+CHANNEL_READY_HOUR = 7
+
+# run-marketing-sync.sh exits 0 when one channel fails; sync_runs has the result.
 CHANNELS = ("amazon_ads", "meta", "google", "gsc", "amazon_seller")
 CHANNEL_MAX_HOURS = 27  # daily at 06:00, plus time to finish
 
@@ -49,9 +66,11 @@ def expected_day(now, run_days, ready_hour, lag_days):
 
 
 def build_sql():
+    sources = [(table, table, column, "true") for table, column, *_ in TABLES]
+    sources += [(name, table, "date", where) for name, table, where, _ in CHANNEL_DATA]
     tables = " union all ".join(
-        f"select 'table', '{table}', coalesce(max({column})::text, ''), '' from {table}"
-        for table, column, *_ in TABLES)
+        f"select 'table', '{name}', coalesce(max({column})::text, ''), '' from {table} where {where}"
+        for name, table, column, where in sources)
     names = ",".join(f"'{name}'" for name in CHANNELS)
     channels = (
         "select distinct on (source) 'channel', source, ok::text, "
@@ -74,12 +93,15 @@ def parse(output):
 def evaluate(now, newest, channels):
     """Return [(ok, name, detail)] for every table and channel."""
     results = []
-    for table, _, run_days, ready_hour, lag_days, script in TABLES:
+    checks = [(table, *rest) for table, _, *rest in TABLES]
+    checks += [(name, DAILY, CHANNEL_READY_HOUR, lag_days, "run-marketing-sync.sh")
+               for name, _, _, lag_days in CHANNEL_DATA]
+    for name, run_days, ready_hour, lag_days, script in checks:
         want = expected_day(now, run_days, ready_hour, lag_days)
-        have = newest.get(table)
+        have = newest.get(name)
         ok = have is not None and have >= want
         detail = f"newest {have or 'none'}, expected {want}"
-        results.append((ok, table, detail if ok else f"{detail}; run {script}"))
+        results.append((ok, name, detail if ok else f"{detail}; run {script}"))
     for name in CHANNELS:
         if name not in channels:
             results.append((False, name, "no run recorded"))

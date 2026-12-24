@@ -20,7 +20,10 @@ GOOD_CHANNELS = {name: (True, 5) for name in fresh.CHANNELS}
 
 
 def all_fresh(now):
-    return {t: fresh.expected_day(now, days, hour, lag) for t, _, days, hour, lag, _ in fresh.TABLES}
+    newest = {t: fresh.expected_day(now, days, hour, lag) for t, _, days, hour, lag, _ in fresh.TABLES}
+    for name, _, _, lag in fresh.CHANNEL_DATA:
+        newest[name] = fresh.expected_day(now, fresh.DAILY, fresh.CHANNEL_READY_HOUR, lag)
+    return newest
 
 
 def late(results):
@@ -46,6 +49,10 @@ class FreshnessTests(unittest.TestCase):
         del channels["gsc"]
         self.assertEqual(late(fresh.evaluate(WED_NOON, newest, channels)),
                          ["fba_inventory_daily", "meta", "google", "gsc"])
+
+    def test_successful_run_with_an_old_report_is_late(self):
+        newest = {**all_fresh(WED_NOON), "amazon_sb data": date(2026, 12, 10)}
+        self.assertEqual(late(fresh.evaluate(WED_NOON, newest, GOOD_CHANNELS)), ["amazon_sb data"])
 
     def test_parse_psql_output(self):
         newest, channels = fresh.parse(
