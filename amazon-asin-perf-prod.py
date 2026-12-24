@@ -166,7 +166,7 @@ def main():
                      f"on conflict(asin,date) do update set spend=excluded.spend, sales=excluded.sales, orders=excluded.orders;")
     lines.append("commit;")
     p = subprocess.run(["ssh", "-i", KEY, "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", VPS,
-                        "docker exec -i bcc-prod-postgres psql -U bcc -d bcc"],
+                        "docker exec -i bcc-prod-postgres psql -U bcc -d bcc -v ON_ERROR_STOP=1"],
                        input="\n".join(lines), capture_output=True, text=True, timeout=120)
     if p.returncode != 0:
         print("STDERR:", p.stderr[-500:], file=sys.stderr); sys.exit(1)

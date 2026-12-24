@@ -52,7 +52,7 @@ def main():
                      f"($q${k}$q$,$q${val}$q$,$q${group_of(k)}$q$,{is_set});")
         n+=1
     lines.append("commit;")
-    p=subprocess.run(["ssh","-i",KEY,"-o","BatchMode=yes",VPS,"docker exec -i bcc-prod-postgres psql -U bcc -d bcc"],
+    p=subprocess.run(["ssh","-i",KEY,"-o","BatchMode=yes",VPS,"docker exec -i bcc-prod-postgres psql -U bcc -d bcc -v ON_ERROR_STOP=1"],
                      input="\n".join(lines),capture_output=True,text=True,timeout=60)
     if p.returncode!=0: print(p.stderr[-400:]); sys.exit(1)
     print(f"synced {n} settings")
